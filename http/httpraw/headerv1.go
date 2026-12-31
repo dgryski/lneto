@@ -250,6 +250,13 @@ func (h *HeaderV1) ForEach(cb func(key, value []byte) bool) {
 	h.hbuf.kv.ForEach(cb)
 }
 
+// Len returns the number of field slots, counting those [HeaderV1.Set] invalidated.
+func (h *HeaderV1) Len() int { return h.hbuf.kv.Len() }
+
+// Pair returns the i'th field in wire order, for loops that cannot afford the
+// [HeaderV1.ForEach] closure. key is empty for a slot [HeaderV1.Set] invalidated.
+func (h *HeaderV1) Pair(i int) (key, value []byte) { return h.hbuf.kv.At(i) }
+
 // Add adds a new key-value pair to the HTTP header. Calling Add mangles the buffer.
 func (h *HeaderV1) Add(key, value string) {
 	if !h.validField(key, value) {

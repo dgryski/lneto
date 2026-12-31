@@ -1019,3 +1019,23 @@ func TestHeader_KVCapExhaustedReportsOOM(t *testing.T) {
 		}
 	}
 }
+
+// Len and Pair must walk the fields in wire order, repeats included, without a callback.
+func TestHeader_LenPair(t *testing.T) {
+	var h HeaderV1
+	h.Reset(make([]byte, 0, 256), defaultKVCap)
+	const raw = "HTTP/1.1 200 OK\r\nA: 1\r\nB: 2\r\nA: 3\r\n\r\n"
+	if err := h.ParseBytes(true, []byte(raw)); err != nil {
+		t.Fatal(err)
+	}
+	want := [][2]string{{"A", "1"}, {"B", "2"}, {"A", "3"}}
+	if h.Len() != len(want) {
+		t.Fatalf("Len() = %d, want %d", h.Len(), len(want))
+	}
+	for i, w := range want {
+		k, v := h.Pair(i)
+		if string(k) != w[0] || string(v) != w[1] {
+			t.Errorf("Pair(%d) = %q, %q, want %q, %q", i, k, v, w[0], w[1])
+		}
+	}
+}
