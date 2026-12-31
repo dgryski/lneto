@@ -21,6 +21,8 @@ var (
 	ErrBadFraming = errors.New("httpclient: invalid message framing")
 	// ErrBadRequest signals an invalid request method, target, host, header, or body configuration.
 	ErrBadRequest = errors.New("httpclient: invalid request")
+	// ErrBadURL signals a malformed or unsupported HTTP/HTTPS URL.
+	ErrBadURL = errors.New("httpclient: invalid URL")
 	// ErrRequestNoProgress signals a stalled request write or upload source. Close the connection.
 	ErrRequestNoProgress = errors.New("httpclient: no progress sending request")
 	// ErrTooMany1xx signals the server sent more interim 1xx responses than Max1xx.
