@@ -23,6 +23,14 @@ var (
 	ErrBadRequest = errors.New("httpclient: invalid request")
 	// ErrBadURL signals a malformed or unsupported HTTP/HTTPS URL.
 	ErrBadURL = errors.New("httpclient: invalid URL")
+	// ErrBadRedirect signals an invalid or ambiguous redirect Location header.
+	ErrBadRedirect = errors.New("httpclient: invalid redirect")
+	// ErrHTTPSDowngrade signals a redirect from https to http when downgrades are disallowed.
+	ErrHTTPSDowngrade = errors.New("httpclient: redirect from https to http refused")
+	// ErrTooManyRedirects signals the redirect limit MaxRedirects was exceeded.
+	ErrTooManyRedirects = errors.New("httpclient: too many redirects")
+	// ErrCannotReplayBody signals a redirect requires replaying a request body without GetBody.
+	ErrCannotReplayBody = errors.New("httpclient: cannot replay request body on redirect")
 	// ErrRequestNoProgress signals a stalled request write or upload source. Close the connection.
 	ErrRequestNoProgress = errors.New("httpclient: no progress sending request")
 	// ErrTooMany1xx signals the server sent more interim 1xx responses than Max1xx.
