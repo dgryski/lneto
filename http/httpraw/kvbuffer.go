@@ -178,8 +178,7 @@ func (kvb *kvBuffer) HasKeyValue(key, value string) bool {
 // Add appends a pair, keeping any already sharing the key: use [kvBuffer.Set]
 // to replace instead. Reports false if the buffer could not hold it.
 func (kvb *kvBuffer) Add(key, value string) (enoughSpace bool) {
-	kvb.appendPair(key, value)
-	return kvb.getIdx(key) >= 0
+	return kvb.appendPair(key, value)
 }
 
 // Set replaces key's value and invalidates every other pair sharing the key, so
@@ -339,7 +338,10 @@ func (kvb *kvBuffer) reserve(need int) (enoughSpace bool) {
 }
 
 func (kvb *kvBuffer) appendPair(key, value string) bool {
-	if !kvb.canAddOneKV() || !kvb.reserve(len(key)+len(value)) {
+	if !kvb.canAddOneKV() {
+		kvb.flags |= flagOOMReached
+		return false
+	} else if !kvb.reserve(len(key) + len(value)) {
 		return false
 	}
 	kvb.flags |= flagKVAppended
@@ -352,7 +354,10 @@ func (kvb *kvBuffer) appendPair(key, value string) bool {
 
 func (kvb *kvBuffer) appendPairInt(key string, value int64, base int) bool {
 	vlen := internal.IntLen(value, base)
-	if !kvb.canAddOneKV() || !kvb.reserve(len(key)+vlen) {
+	if !kvb.canAddOneKV() {
+		kvb.flags |= flagOOMReached
+		return false
+	} else if !kvb.reserve(len(key) + vlen) {
 		return false
 	}
 	kvb.flags |= flagKVAppended

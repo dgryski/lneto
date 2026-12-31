@@ -179,10 +179,11 @@ func (exch *Exchange) RequestHeaderV1Raw() *httpraw.HeaderV1 { return &exch.reqH
 
 // StageHeader stages a response header field, written on the first
 // [Exchange.FlushHeader], [Exchange.WriteHeader] or [Exchange.WriteBody].
-// Returns false and drops the field if the response buffer cannot fit it, or if key or
-// value hold CR, LF or NUL (RFC 9110 5.5), after which the response is not written.
+// Returns false and drops the field if the response buffer cannot fit it, or if key is not
+// a token or value holds a control byte other than HTAB (RFC 9110 5.1, 5.5), after which
+// the response is not written.
 func (exch *Exchange) StageHeader(key, value string) (enoughMemory bool) {
-	if !httpraw.ValidFieldString(key) || !httpraw.ValidFieldString(value) {
+	if !httpraw.ValidFieldName(key) || !httpraw.ValidFieldValue(value) {
 		exch.respErr = lneto.ErrInvalidField
 		return false
 	}
@@ -226,6 +227,9 @@ func (exch *Exchange) StageHeaderInt(key string, value int64) (enoughMemory bool
 // field value is written below base 10.
 func (exch *Exchange) StageHeaderIntBase(key string, value int64, base int) (enoughMemory bool) {
 	if base < 10 || base > 36 {
+		return false
+	} else if !httpraw.ValidFieldName(key) {
+		exch.respErr = lneto.ErrInvalidField
 		return false
 	}
 	off := int(exch.respHeaderOff) + int(exch.respHeaderLen)

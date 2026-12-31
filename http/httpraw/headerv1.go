@@ -40,7 +40,7 @@ const (
 	FlagNoHTTP11
 	// set by [HeaderV1.ConfigParseReadOnly].
 	flagParseReadOnly
-	// set when [HeaderV1.Set] or [HeaderV1.Add] drops a field holding CR, LF or NUL.
+	// set when [HeaderV1.Set], [HeaderV1.Add] or [HeaderV1.SetInt] drops an invalid field.
 	flagInvalidField
 )
 
@@ -270,13 +270,17 @@ func (h *HeaderV1) SetBytes(key string, value []byte) {
 func (h *HeaderV1) SetInt(key string, value int64, base int) {
 	if base < 2 || base > 36 {
 		return // strconv.AppendInt only supports base 2..36.
+	} else if !ValidFieldName(key) {
+		h.hbuf.kv.flags |= flagInvalidField
+		return
 	}
 	h.hbuf.kv.SetInt(key, value, base)
 }
 
 // Set sets a key-value pair in the HTTP header.
 // Calling Set mangles the buffer. Returns false and drops the pair if there is no space for it,
-// or if key or value hold CR, LF or NUL (RFC 9110 5.5), after which AppendRequest and AppendResponse fail.
+// or if key is not a token or value holds a control byte other than HTAB (RFC 9110 5.1, 5.5),
+// after which AppendRequest and AppendResponse fail.
 func (h *HeaderV1) Set(key, value string) (enoughSpace bool) {
 	if !h.validField(key, value) {
 		return false
@@ -284,25 +288,25 @@ func (h *HeaderV1) Set(key, value string) (enoughSpace bool) {
 	return h.hbuf.kv.Set(key, value)
 }
 
-// validField reports whether key and value can be written without starting a new field line.
+// validField reports whether key and value can be written as one valid field line.
 // On false it records the dropped field so the header is not written incomplete.
 func (h *HeaderV1) validField(key, value string) bool {
-	if ValidFieldString(key) && ValidFieldString(value) {
+	if ValidFieldName(key) && ValidFieldValue(value) {
 		return true
 	}
 	h.hbuf.kv.flags |= flagInvalidField
 	return false
 }
 
-// ValidFieldString reports whether s holds none of CR, LF and NUL, which a field
-// name or value must not contain (RFC 9110 5.5).
-func ValidFieldString(s string) bool {
-	for i := 0; i < len(s); i++ {
-		if c := s[i]; c == '\r' || c == '\n' || c == 0 {
-			return false
-		}
-	}
-	return true
+// ValidFieldName reports whether name is a non-empty HTTP token (RFC 9110 5.6.2).
+func ValidFieldName(name string) bool {
+	return len(name) > 0 && notToken.IndexAny(name) < 0
+}
+
+// ValidFieldValue reports whether value holds no control byte other than HTAB,
+// which rules out CR, LF and NUL (RFC 9110 5.5).
+func ValidFieldValue(value string) bool {
+	return valueCtl.IndexAny(value) < 0
 }
 
 // Get gets the first exact-match value of a key found in the headers. Use [HeaderV1.ForEach] to find multiple values corresponding to same key.

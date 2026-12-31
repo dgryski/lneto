@@ -177,14 +177,18 @@ func TestExchangeSetHeaderOOM(t *testing.T) {
 	}
 }
 
-// StageHeader must drop a field holding CR, LF or NUL and fail the response,
-// so a value taken from a request cannot start a new header line.
-func TestExchangeStageHeaderRejectsLineBreaks(t *testing.T) {
+// StageHeader and StageHeaderInt must reject invalid field names and values
+// (RFC 9110 5.1, 5.5) and fail the response with lneto.ErrInvalidField.
+func TestExchangeStageHeaderRejectsInvalidFields(t *testing.T) {
 	for _, field := range [][2]string{
 		{"X-Test", "a\r\nInjected: yes"},
 		{"X-Test", "a\nInjected: yes"},
 		{"X-Test", "a\x00b"},
+		{"X-Test", "a\x07b"},
 		{"X-Test\r\nInjected", "yes"},
+		{"Bad Key", "yes"},
+		{"A: B", "yes"},
+		{"", "yes"},
 	} {
 		conn := newConn("")
 		exch := newExchange(t, conn, ExchangeConfig{RawBuf: make([]byte, 512), RequestBufferLim: 256})
@@ -197,6 +201,14 @@ func TestExchangeStageHeaderRejectsLineBreaks(t *testing.T) {
 		if got := conn.ViewWritten(); strings.Contains(got, "Injected") {
 			t.Errorf("%q: injected field in response %q", field, got)
 		}
+	}
+	conn := newConn("")
+	exch := newExchange(t, conn, ExchangeConfig{RawBuf: make([]byte, 512), RequestBufferLim: 256})
+	if exch.StageHeaderInt("Bad Key", 42) {
+		t.Error("StageHeaderInt with invalid key returned true")
+	}
+	if _, err := exch.WriteHeader(200); err != lneto.ErrInvalidField {
+		t.Errorf("StageHeaderInt WriteHeader error %v, want %v", err, lneto.ErrInvalidField)
 	}
 }
 

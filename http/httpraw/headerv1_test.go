@@ -929,15 +929,21 @@ func TestEqualDecodedPercentURLNoAlloc(t *testing.T) {
 	}
 }
 
-// A field holding CR, LF or NUL would start a new header line, so Set and Add drop it
-// and marshalling fails instead of writing the header without it.
-func TestHeader_SetRejectsLineBreaks(t *testing.T) {
+// A field name that is not a token, or a value holding a control byte other than HTAB,
+// is dropped by Set, Add and SetInt, and marshalling fails instead of writing the header without it.
+func TestHeader_SetRejectsInvalidFields(t *testing.T) {
 	for _, field := range [][2]string{
 		{"X-Test", "a\r\nInjected: yes"},
 		{"X-Test", "a\nInjected: yes"},
 		{"X-Test", "a\rb"},
 		{"X-Test", "a\x00b"},
+		{"X-Test", "a\x07b"},
+		{"X-Test", "a\x7fb"},
 		{"X-Test\r\nInjected", "yes"},
+		{"X\x01Test", "yes"},
+		{"Bad Key", "yes"},
+		{"A: B", "yes"},
+		{"", "yes"},
 	} {
 		for _, add := range []bool{false, true} {
 			var h HeaderV1
@@ -968,6 +974,48 @@ func TestHeader_SetRejectsLineBreaks(t *testing.T) {
 			if _, err := h.AppendRequest(nil); err != nil {
 				t.Errorf("add=%v %q: AppendRequest after Reset: %v", add, field, err)
 			}
+		}
+	}
+	var h HeaderV1
+	h.Reset(make([]byte, 0, 256), 8)
+	h.SetMethod("GET")
+	h.SetRequestTarget("/")
+	h.SetProtocol("HTTP/1.1")
+	h.SetInt("Bad Key", 5, 10)
+	if req, err := h.AppendRequest(nil); err == nil {
+		t.Errorf("SetInt with invalid key: AppendRequest wrote %q, want error", req)
+	}
+	// HTAB is allowed in a field value (RFC 9110 5.5).
+	h.Reset(nil, 8)
+	h.SetMethod("GET")
+	h.SetRequestTarget("/")
+	h.SetProtocol("HTTP/1.1")
+	if !h.Set("X-Tab", "a\tb") {
+		t.Error("Set with HTAB value = false, want true")
+	}
+	if _, err := h.AppendRequest(nil); err != nil {
+		t.Errorf("AppendRequest with HTAB value: %v", err)
+	}
+}
+
+// Exhausting the KV table with growth disabled must set OOM so marshalling fails
+// rather than silently dropping fields.
+func TestHeader_KVCapExhaustedReportsOOM(t *testing.T) {
+	for _, useInt := range []bool{false, true} {
+		var h HeaderV1
+		h.Reset(make([]byte, 0, 256), 1)
+		h.ConfigBufferGrowth(false)
+		h.SetMethod("GET")
+		h.SetRequestTarget("/")
+		h.SetProtocol("HTTP/1.1")
+		h.Add("X-First", "1")
+		if useInt {
+			h.SetInt("X-Second", 2, 10)
+		} else {
+			h.Add("X-Second", "2")
+		}
+		if _, err := h.AppendRequest(nil); !errors.Is(err, ErrBufferExhausted) {
+			t.Errorf("useInt=%v: AppendRequest err = %v, want %v", useInt, err, ErrBufferExhausted)
 		}
 	}
 }
