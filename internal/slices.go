@@ -36,6 +36,11 @@ func (bs *ByteSet) Invert() {
 // Clear clears the entire ByteSet state so it matches nothing.
 func (bs *ByteSet) Clear() { *bs = ByteSet{} }
 
+// Contains reports whether c is in the byte set.
+func (bs *ByteSet) Contains(c byte) bool {
+	return bs[c>>5]&(1<<(c&31)) != 0
+}
+
 // IndexAny searches searchedString for the first match with any of
 // set of bytes. Is created separate to strings.IndexAny to avoid
 // Unicode overhead and any allocation that could result from it and since
